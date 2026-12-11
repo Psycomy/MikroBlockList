@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-12-11T20:47:55Z",
+  "total": 37543,
+  "variants": {
+    "full": {
+      "total": 37543
+    },
+    "lite": {
+      "total": 3653
+    }
+  },
+  "ipv6": {
+    "published": true,
+    "variants": {
+      "full": {
+        "total": 539
+      },
+      "lite": {
+        "total": 85
+      }
+    }
+  },
+  "cdn_allowlist": {
+    "cloudflare": {
+      "source": "live",
+      "prefixes4": 15,
+      "prefixes6": 7
+    },
+    "fastly": {
+      "source": "live",
+      "prefixes4": 21,
+      "prefixes6": 3
+    },
+    "cloudfront": {
+      "source": "live",
+      "prefixes4": 217,
+      "prefixes6": 35
+    },
+    "cap": {
+      "limit_pct": 10.0,
+      "ipv4": {
+        "addresses": 15173616,
+        "addresses_removed": 63,
+        "addresses_pct": 0.0,
+        "entries": 37605,
+        "entries_touched": 62,
+        "entries_pct": 0.16
+      },
+      "ipv6": {
+        "addresses": 13896574491176311226776474878409,
+        "addresses_removed": 0,
+        "addresses_pct": 0.0,
+        "entries": 539,
+        "entries_touched": 0,
+        "entries_pct": 0.0
+      }
+    }
+  },
+  "sources": {
+    "spamhaus-drop": {
+      "category": "attack",
+      "entries": 1757,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "spamhaus-drop-v6": {
+      "category": "attack",
+      "entries": 0,
+      "entries6": 90,
+      "invalid": 0,
+      "error": null
+    },
+    "et-compromised": {
+      "category": "attack",
+      "entries": 1751,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "cins": {
+      "category": "attack",
+      "entries": 15000,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "blocklist-de": {
+      "category": "attack",
+      "entries": 26027,
+      "entries6": 424,
+      "invalid": 0,
+      "error": null
+    },
+    "dshield": {
+      "category": "attack",
+      "entries": 20,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "ipsum-3": {
+      "category": "attack",
+      "entries": 17390,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "binarydefense": {
+      "category": "attack",
+      "entries": 553,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    },
+    "turris-greylist": {
+      "category": "attack",
+      "entries": 9319,
+      "entries6": 35,
+      "invalid": 0,
+      "error": null
+    },
+    "threatcluster": {
+      "category": "c2",
+      "entries": 151,
+      "entries6": 1,
+      "invalid": 0,
+      "error": null
+    },
+    "c2intel": {
+      "category": "c2",
+      "entries": 206,
+      "entries6": 0,
+      "invalid": 0,
+      "error": null
+    }
+  }
+}
