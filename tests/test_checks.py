@@ -1,11 +1,23 @@
+import re
 import unittest
+from pathlib import Path
 
 from mbl.checks import LIMITS, LIMITS6, safety_errors
 
 
 class SafetyErrorsTest(unittest.TestCase):
     def test_limits_per_variant(self):
-        self.assertEqual(LIMITS, {"full": (5000, 150000), "lite": (1000, 20000)})
+        self.assertEqual(LIMITS, {"full": (8000, 150000), "lite": (1500, 20000)})
+
+    def test_minimum_list_is_not_too_small_for_the_router(self):
+        # mbl-update rejects files under minSize bytes ("too small")
+        installer = Path(__file__).resolve().parent.parent / "routeros" / "install.rsc"
+        full, lite = re.search(
+            r':local minSize (\d+)\n\s*:if \(\$variant = "lite"\) do=\{ :set minSize (\d+) \}',
+            installer.read_text()).groups()
+        line = 14  # bytes per entry, just under the real average (14.5 full, 15 lite)
+        self.assertGreater(LIMITS["full"][0] * line, int(full))
+        self.assertGreater(LIMITS["lite"][0] * line, int(lite))
 
     def test_limits6_per_variant(self):
         self.assertEqual(LIMITS6, {"full": (50, 20000), "lite": (20, 5000)})
@@ -19,7 +31,7 @@ class SafetyErrorsTest(unittest.TestCase):
         self.assertIn("spamhaus-drop", errors[0])
 
     def test_below_min(self):
-        self.assertEqual(len(safety_errors(4999, None, [])), 1)
+        self.assertEqual(len(safety_errors(7999, None, [])), 1)
 
     def test_above_max(self):
         self.assertEqual(len(safety_errors(150001, None, [])), 1)
@@ -31,7 +43,7 @@ class SafetyErrorsTest(unittest.TestCase):
         self.assertEqual(safety_errors(60000, None, []), [])
 
     def test_exact_min_and_max_pass(self):
-        self.assertEqual(safety_errors(5000, None, []), [])
+        self.assertEqual(safety_errors(8000, None, []), [])
         self.assertEqual(safety_errors(150000, None, []), [])
 
     def test_exact_50_percent_drop_passes(self):
