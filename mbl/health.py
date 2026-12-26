@@ -1,21 +1,21 @@
 """Health check of a published build, for the daily build-health issue."""
 import json
-import urllib.request
 from datetime import date, datetime, timezone
 from pathlib import Path
 
-from mbl.fetch import USER_AGENT
+from mbl.fetch import _download
 
-STATS_TIMEOUT = 15
+STATS_TIMEOUT = 15  # seconds per attempt
+STATS_RETRIES = 2  # extra attempts after the first one
+STATS_BACKOFF = 5  # seconds between attempts
 MAX_STATS_AGE_DAYS = 2  # the build runs daily; older means it stopped publishing
 
 
 def load_stats(location: str) -> dict:
     """stats.json from a URL or a local path."""
     if location.startswith(("http://", "https://")):
-        request = urllib.request.Request(location, headers={"User-Agent": USER_AGENT})
-        with urllib.request.urlopen(request, timeout=STATS_TIMEOUT) as resp:
-            data = json.load(resp)
+        # Retried like the sources: a passing 503 must not open a false issue.
+        data = json.loads(_download(location, STATS_TIMEOUT, STATS_RETRIES, STATS_BACKOFF))
     else:
         data = json.loads(Path(location).read_text(encoding="utf-8"))
     if not isinstance(data, dict):

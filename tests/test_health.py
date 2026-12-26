@@ -3,8 +3,10 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest import mock
 
 from mbl import health
 from mbl.__main__ import main
@@ -102,6 +104,23 @@ class CliTest(unittest.TestCase):
         code, out = self._run("not json")
         self.assertEqual(code, 3)
         self.assertIn("stats.json unavailable", out)
+
+    def test_stats_download_retries_a_passing_503(self):
+        error = urllib.error.HTTPError("http://x", 503, "Backend.max_conn reached", {}, None)
+        answer = io.BytesIO(json.dumps(_stats()).encode())
+        with mock.patch("urllib.request.urlopen", side_effect=[error, answer]) as urlopen, \
+                mock.patch("mbl.fetch.time.sleep"):
+            self.assertEqual(health.load_stats("http://x"), _stats())
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_stats_download_lasting_503_is_reported(self):
+        error = urllib.error.HTTPError("http://x", 503, "Backend.max_conn reached", {}, None)
+        with mock.patch("urllib.request.urlopen", side_effect=error) as urlopen, \
+                mock.patch("mbl.fetch.time.sleep"):
+            found = health.run("http://x")
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertEqual(len(found), 1)
+        self.assertIn("stats.json unavailable", found[0])
 
 
 if __name__ == "__main__":

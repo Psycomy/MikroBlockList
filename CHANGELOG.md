@@ -18,6 +18,8 @@ published list carries it as `script=<version>` in its header.
 ### Fixed
 - The download of the previous `stats.json` is retried (up to 3 attempts). Before, a single passing
   error such as a 503 silently skipped the drop and growth checks of that run.
+- `python -m mbl health` retries the download of `stats.json` the same way, so a passing error no
+  longer opens a false `build-health` issue.
 
 ### Removed
 - The `cdn-snapshot` workflow and its weekly issue and refresh branch: the committed snapshot only
