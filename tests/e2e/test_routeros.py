@@ -476,6 +476,47 @@ class RouterOsTest(unittest.TestCase):
         finally:
             self.server.fail_paths = set()
 
+    def failed_update_log(self) -> str:
+        """Run mbl-update with the list URL failing; return its log lines."""
+        token = self.mark()
+        self.server.fail_paths = {"/routeros-full.txt"}
+        try:
+            self.update()
+        finally:
+            self.server.fail_paths = set()
+        self.assertFalse(self.running())
+        log = self.log_after(token)
+        self.assertIn("MBL: download failed (", log)
+        return log
+
+    def test_04b_expired_list_reloaded_from_saved_copy(self):
+        # what 7 days of failed updates leave: rules on an empty list
+        old = self.active_list()
+        self.chr.run(f'/ip firewall address-list remove [find where list="{old}"]', timeout=300)
+        self.assertEqual(self.count(old), 0)
+        log = self.failed_update_log()
+        self.assertIn("MBL: active list expired or about to", log)
+        self.assertIn(f"MBL: loaded {LIST_SIZE} entries", log)
+        self.assertNotEqual(self.active_list(), old)
+        self.assertEqual(self.count(self.active_list()), LIST_SIZE)
+        self.assertEqual(self.num("/file", 'name~"mbl-last.txt"'), 1)
+        self.assertEqual(self.chr.run(":global mblLastOk; :put $mblLastOk").strip(), "false")
+
+    def test_04c_list_reloaded_before_it_expires(self):
+        # the threshold is raised over the 7 days of a fresh list, so it counts as
+        # about to expire (test_04 covers a fresh list with the real threshold)
+        old = self.active_list()
+        self.set_update_path("minLeft 5d", "minLeft 8d")
+        try:
+            log = self.failed_update_log()
+        finally:
+            self.set_update_path("minLeft 8d", "minLeft 5d")
+        # the time left was really read from the list, not defaulted to 0s
+        self.assertRegex(log, r"expired or about to \(6d\S+ left\)")
+        self.assertNotEqual(self.active_list(), old)
+        self.assertEqual(self.count(old), 0)
+        self.assertEqual(self.count(self.active_list()), LIST_SIZE)
+
     def test_05_reboot_reloads(self):
         token = self.mark()
         self.chr.reboot()
@@ -680,6 +721,37 @@ class RouterOsTest(unittest.TestCase):
                           self.update_source()), before)
         self.assertEqual(self.num("/ip firewall raw", 'comment~"^MBL:"'), 6)
         self.assertEqual(self.num("/ip firewall raw", 'comment~"^MBL-OLD:"'), 0)
+
+    def hold_lock(self, hours: int) -> None:
+        """Leave the lock as a run interrupted `hours` ago would."""
+        self.chr.run(":global mblRunning true; :global mblLockAt "
+                     f"([/system resource get uptime] - {hours}h)")
+
+    def test_07ga_stale_lock_released(self):
+        try:
+            self.hold_lock(1)
+            token, active = self.mark(), self.active_list()
+            self.update()
+            log = self.log_after(token)
+            self.assertIn("MBL: update already running, skipped", log)
+            self.assertNotIn("stale", log)
+            self.assertEqual(self.active_list(), active)
+
+            self.hold_lock(7)
+            token = self.mark()
+            self.update()
+            log = self.log_after(token)
+            self.assertIn("MBL: stale update lock released", log)
+            self.assertIn(f"MBL: loaded {LIST_SIZE} entries", log)
+            self.assertFalse(self.running())
+
+            self.hold_lock(7)
+            token = self.mark()
+            self.assertIn("MBL: installed (", self.install(self.base))
+            self.assertIn("MBL: stale update lock released", self.log_after(token))
+            self.assertFalse(self.running())
+        finally:
+            self.chr.run(':global mblRunning false; :global mblLockAt ""')
 
     def test_07h_lock_released_after_install_error(self):
         # an installer whose step 5 fails (a placeholder that is not in mbl-update)
@@ -1109,6 +1181,22 @@ class RouterOsTest(unittest.TestCase):
                     self.assertFalse(self.running())
                 finally:
                     self.set_update_path(f"/{name}", "/routeros6-full.txt")
+
+    def test_14na_ipv6_expired_list_reloaded(self):
+        self.set_update_path("/routeros6-full.txt", "/routeros6-full-404.txt")
+        try:
+            old6 = self.active_list6()
+            self.chr.run(f'/ipv6 firewall address-list remove [find where list="{old6}"]')
+            token = self.mark()
+            self.update()
+            log = self.log_after(token)
+            self.assertIn("MBL: active ipv6 list expired or about to", log)
+            self.assertNotIn("MBL: active list expired", log)  # IPv4 was fine
+            self.assertNotEqual(self.active_list6(), old6)
+            self.assertGreater(self.count6(self.active_list6()), 0)
+            self.assertEqual(self.count(self.active_list()), LIST_SIZE)
+        finally:
+            self.set_update_path("/routeros6-full-404.txt", "/routeros6-full.txt")
 
     def install_mode(self, mode: str, ipv6: str = "") -> str:
         """Install with :global mblMode `mode` ('' = keep), variant full, and

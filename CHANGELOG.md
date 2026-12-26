@@ -7,6 +7,8 @@ published list carries it as `script=<version>` in its header.
 
 ## [Unreleased]
 
+## [3.5.2] - 2026-12-26
+
 ### Changed
 - The daily build publishes the CDN ranges it used as `cdn-snapshot.txt` on the `lists` branch
   (live blocks dated that day, fallback blocks keep their own date). A rejected live CDN list now
@@ -16,6 +18,12 @@ published list carries it as `script=<version>` in its header.
   `build-health` says which copy was used.
 
 ### Fixed
+- The router no longer runs out of list during a long outage. Entries time out after 7 days and a
+  failed update did not renew them, so after a week of failed downloads nothing was blocked. Now a
+  failed or rejected update loads the saved copy (`mbl-last.txt`, `mbl6-last.txt`) again when the
+  active list is empty or has less than 5 days left.
+- A lock left by an interrupted `mbl-update` or installer no longer stops every later update until
+  a reboot: it is ignored after 6 hours (measured with the router's uptime).
 - The download of the previous `stats.json` is retried (up to 3 attempts). Before, a single passing
   error such as a 503 silently skipped the drop and growth checks of that run.
 - `python -m mbl health` retries the download of `stats.json` the same way, so a passing error no

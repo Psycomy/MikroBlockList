@@ -87,7 +87,7 @@ Paste this into the RouterOS terminal (Winbox, WebFig or SSH):
 /tool fetch url="https://raw.githubusercontent.com/Psycomy/MikroBlockList/main/routeros/install.rsc" check-certificate=yes; /import install.rsc
 ```
 
-It prints `MBL: installed (script 3.5.1, variant full, ipv6 no, mode block)` when the first list is loaded (about 20 seconds). The installer is
+It prints `MBL: installed (script 3.5.2, variant full, ipv6 no, mode block)` when the first list is loaded (about 20 seconds). The installer is
 idempotent: run it again at any time to upgrade or repair; nothing is duplicated and your
 allowlist is kept.
 
@@ -112,7 +112,7 @@ of the one-liner (it combines with `mblVariant` and `mblIpv6`):
   stops the installer before it changes anything. The global lives until the router reboots, so set
   it explicitly (`"block"`, `"log"`, or `""` to keep what is installed) when you reinstall in the same
   session.
-- The final message tells you the mode: `MBL: installed (script 3.5.1, variant full, ipv6 no, mode log)`.
+- The final message tells you the mode: `MBL: installed (script 3.5.2, variant full, ipv6 no, mode log)`.
 
 ### Choose a variant: full or lite
 
@@ -133,7 +133,7 @@ To install `lite`, put `:global mblVariant "lite"; ` in front of the one-liner:
 - The global lives until the router reboots, so if you reinstall in the same session, set it
   explicitly (`"full"`, `"lite"`, or `""` to keep what is installed).
 - Any value other than `full` or `lite` stops the installer before it changes anything.
-- The final message tells you which one is installed: `MBL: installed (script 3.5.1, variant lite, ipv6 no, mode block)`.
+- The final message tells you which one is installed: `MBL: installed (script 3.5.2, variant lite, ipv6 no, mode block)`.
 - A downloaded list whose header says another variant is rejected (`bad header`).
 
 ### Optional IPv6
@@ -154,7 +154,7 @@ the one-liner (it combines with `:global mblVariant "lite"; `):
 - Any value other than `true` or `false` stops the installer before it changes anything.
 - The global lives until the router reboots, so set it explicitly (`true`, `false`, or `""` to keep
   what is installed) when you reinstall in the same session.
-- The final message tells you the state: `MBL: installed (script 3.5.1, variant full, ipv6 yes, mode block)`.
+- The final message tells you the state: `MBL: installed (script 3.5.2, variant full, ipv6 yes, mode block)`.
 - Add your own IPv6 exceptions the same way as for IPv4:
   `/ipv6 firewall address-list add list=mbl6-allow address=2001:db8::/32 comment="my office"`.
 - **Best effort:** IPv6 never blocks IPv4. If the IPv6 list fails its checks on the build, no IPv6
@@ -249,6 +249,11 @@ In log-only mode it says `would have dropped`; with IPv6 on it ends with
 If the list on GitHub stops being updated (e.g. the Action is disabled), the router keeps the
 last list it loaded and logs `MBL: list is N days old` on each update once it is more than 3
 days old.
+
+If the router cannot download a valid list (no DNS, GitHub unreachable...), it keeps the active one.
+Its entries expire after 7 days, so once less than 5 days are left a failed update loads the saved
+copy (`mbl-last.txt`) again and logs `MBL: active list expired or about to ...`. The router keeps
+blocking for as long as the problem lasts.
 
 ## Allowlist
 
@@ -481,7 +486,8 @@ The RouterOS installer is also tested end to end on a disposable CHR (`MBL_E2E=1
   (mblRunning is set)` and changes nothing while `mbl-update` runs (try again in a minute), and
   holds the same lock from its first change until its own first load is done, so a daily update
   started meanwhile is skipped.
-  If the lock is stuck (an interrupted run), clear it with `:global mblRunning false`. As a second
+  A lock left by an interrupted run is ignored after 6 hours, so the next daily update works again
+  (`MBL: stale update lock released`); to clear it now, use `:global mblRunning false`. As a second
   guard, `mbl-update` skips a family whose `MBL: in` rule is missing, and drops its load (keeping
   the active list) if that rule changed while it was loading.
 
@@ -531,7 +537,7 @@ la allowlist `mbl-allow` (con las IPs de administración actuales como `MBL: adm
 `mbl-update` y los schedulers `mbl-daily` (una vez al día, a hora aleatoria) y `mbl-boot` (recarga
 `mbl-last.txt` al arrancar). Además activa el componente `fetch` en el almacén de certificados
 integrado (`builtin-trust-store`). Se puede volver a ejecutar sin duplicar nada. Al terminar
-muestra `MBL: installed (script 3.5.1, variant full, ipv6 no, mode block)`.
+muestra `MBL: installed (script 3.5.2, variant full, ipv6 no, mode block)`.
 
 **Probar primero: modo solo log.** Para ver qué bloquearía la lista sin bloquear nada, pon
 `:global mblMode "log"; ` delante del comando de instalación (se combina con `mblVariant` y `mblIpv6`):
@@ -551,7 +557,7 @@ muestra `MBL: installed (script 3.5.1, variant full, ipv6 no, mode block)`.
 - La elección se conserva al reinstalar con `mblMode` vacía. Cualquier valor distinto de `block` o
   `log` detiene el instalador antes de cambiar nada. La global dura hasta que el router se reinicia;
   si reinstalas en la misma sesión, defínela de forma explícita (`"block"`, `"log"` o `""`).
-- El mensaje final indica el modo: `MBL: installed (script 3.5.1, variant full, ipv6 no, mode log)`.
+- El mensaje final indica el modo: `MBL: installed (script 3.5.2, variant full, ipv6 no, mode log)`.
 
 **Cómo funciona en el router:** descarga `routeros-<variante>.txt`, lo lee con `/file read` en trozos
 de 32 KiB y valida cada línea (IPv4 o CIDR con prefijo de 8 a 32); solo añade direcciones. Nunca
@@ -581,7 +587,7 @@ poca RAM o si solo quieres bloquear C2 y los rangos de ataque más graves. Para 
 - La global dura hasta que el router se reinicia; si reinstalas en la misma sesión, defínela de forma
   explícita (`"full"`, `"lite"` o `""` para conservar lo instalado).
 - Cualquier valor distinto de `full` o `lite` detiene el instalador antes de cambiar nada.
-- El mensaje final indica la variante: `MBL: installed (script 3.5.1, variant lite, ipv6 no, mode block)`.
+- El mensaje final indica la variante: `MBL: installed (script 3.5.2, variant lite, ipv6 no, mode block)`.
 - Una lista descargada con otra `variant=` en la cabecera se rechaza (`bad header`).
 - Límites de publicación: `full` 5.000 a 150.000 entradas, `lite` 1.000 a 20.000; si falla cualquiera
   de las dos, no se publica nada. Tamaño mínimo del fichero en el router: 100.000 bytes (`full`) y
@@ -612,7 +618,7 @@ Viene **desactivado**. Para bloquear también atacantes IPv6, pon
 - Cualquier valor distinto de `true` o `false` detiene el instalador antes de cambiar nada.
 - La global dura hasta que el router se reinicia; si reinstalas en la misma sesión, defínela de forma
   explícita (`true`, `false` o `""` para conservar lo instalado).
-- El mensaje final indica el estado: `MBL: installed (script 3.5.1, variant full, ipv6 yes, mode block)`.
+- El mensaje final indica el estado: `MBL: installed (script 3.5.2, variant full, ipv6 yes, mode block)`.
 - Tus excepciones IPv6 van igual que las de IPv4:
   `/ipv6 firewall address-list add list=mbl6-allow address=2001:db8::/32 comment="mi oficina"`.
 - **Mejor esfuerzo:** IPv6 nunca bloquea IPv4. Si la lista IPv6 no pasa las comprobaciones en la
@@ -690,7 +696,8 @@ huecos: las reglas `MBL:` viejas pasan a `MBL-OLD:` y se borran cuando ya existe
 choca con una actualización: mientras `mbl-update` corre, el instalador se detiene sin cambiar nada
 (`MBL: an update is running (mblRunning is set)`; reinténtalo en un minuto) y, desde su primer
 cambio hasta terminar su primera carga, tiene el mismo cerrojo, así que una actualización diaria que
-arranque entonces se omite. Si el cerrojo se queda puesto (una ejecución interrumpida), libéralo con `:global mblRunning false`. Además,
+arranque entonces se omite. Si una ejecución interrumpida deja el cerrojo puesto,
+se ignora a las 6 horas (`MBL: stale update lock released`); para liberarlo ya: `:global mblRunning false`. Además,
 `mbl-update` omite una familia sin su regla `MBL: in` y descarta la carga (conserva la lista activa) si
 esa regla cambió mientras cargaba.
 
@@ -720,6 +727,11 @@ En modo solo log dice `would have dropped`; con IPv6 activado termina en
 Si la lista de GitHub deja de actualizarse (p. ej. la Action está desactivada), el router mantiene
 la última lista cargada y, cuando tiene más de 3 días, registra `MBL: list is N days old` en cada
 actualización.
+
+Si el router no puede descargar una lista válida (sin DNS, GitHub inaccesible...), conserva la activa.
+Sus entradas caducan a los 7 días, así que cuando quedan menos de 5 una actualización fallida vuelve a
+cargar la copia guardada (`mbl-last.txt`) y registra `MBL: active list expired or about to ...`. El
+router sigue bloqueando mientras dure el problema.
 
 Para los mantenedores: el workflow rechaza publicar si el total crece más del doble. Ante un salto
 esperado (p. ej. una fuente nueva), ejecútalo a mano (*Actions → build → Run workflow* en `main`)

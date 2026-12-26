@@ -45,7 +45,7 @@
 :local mblMinVersion "7.21"
 # Version of this installer and of the mbl-update it installs (= VERSION file).
 # mbl-update logs a warning when the published list says a newer one exists.
-:local mblScriptVersion "3.5.1"
+:local mblScriptVersion "3.5.2"
 
 # "7.21.3 (stable)" -> 7021 ; "7.19rc2" -> 7019
 :local mblVerNum do={
@@ -77,6 +77,8 @@
 # mbl-update's lock (taken just before step 2): a reinstall while an update
 # loads a list could leave the rules on a list that update empties next.
 :global mblRunning
+# router uptime when the lock was taken, "" when it is free (see mbl-update)
+:global mblLockAt
 # Variant: :global mblVariant if set, else the one in the installed
 # mbl-update (its ':local variant "<v>"' line, read before step 3 removes
 # it), else full. Only "full" or "lite" is ever used.
@@ -170,9 +172,18 @@
 # aborts the installer with that error; old rules, renamed MBL-OLD:, keep
 # dropping until the next install removes them.
 # (:onerror needs RouterOS 7.13 or later; the supported floor is 7.21.)
+# A lock held for more than 6 hours was left by an interrupted run: ignore it.
+:local mblUp [/system resource get uptime]
+:if ($mblRunning = true && [:typeof $mblLockAt] = "time") do={
+  :if (($mblUp - $mblLockAt) > 6h) do={
+    :log warning "MBL: stale update lock released (interrupted run)"
+    :set mblRunning false
+  }
+}
 :if ($mblRunning = true) do={
   :error "MBL: an update is running (mblRunning is set); try again in a minute, or clear it with :global mblRunning false. Nothing was changed."
 } else={ :set mblRunning true }
+:set mblLockAt $mblUp
 :onerror mblErr in={
 # ------------------------------------------- 2. HTTPS: built-in CA for fetch
 # builtin-trust-store is "all", "untrusted", "default" (= current-defaults)
@@ -273,6 +284,9 @@
 # line to the inactive list (mbl-a or mbl-b), switch the MBL rules to it,
 # empty the old list.
 # Boot run (:global mblBoot true): same, but from mbl-last.txt, no download.
+# If the download fails or is rejected and the active list is empty or close to
+# expiring (its entries time out after 7 days), mbl-last.txt is loaded again,
+# so a long outage never leaves the router without a list.
 # Other runs end by logging the packets the MBL rules dropped (or, in log
 # mode, would have dropped) since the previous report, and reset the counters.
 # With IPv6 on, the IPv6 list then goes the same way into mbl6-a / mbl6-b
@@ -295,7 +309,15 @@
 :local maxLine 255
 # warn when the loaded list was generated more than this many days ago
 :local maxAgeDays 3
+# after a failed update, reload the saved copy when the active list has less
+# than this left before it expires (its entries are added with timeout=7d)
+:local minLeft 5d
+# a lock held for longer than this was left by an interrupted run
+:local maxLock 6h
 :global mblRunning
+# router uptime when the lock was taken, "" when it is free. Uptime, not the
+# clock: it never jumps, and globals are lost on a reboot just as it restarts.
+:global mblLockAt
 :global mblBoot
 # set by install.rsc for its first load, which runs under the installer's lock
 :global mblInstallRun
@@ -385,19 +407,38 @@
   }
   :return false
 }
-:local boot ($mblBoot = true)
+:local bootRun ($mblBoot = true)
 :set mblBoot false
 :local owned ($mblInstallRun = true && $mblRunning = true)
 :set mblInstallRun false
+:local up [/system resource get uptime]
+:if ($mblRunning = true && !$owned) do={
+  :if ([:typeof $mblLockAt] = "time") do={
+    :if (($up - $mblLockAt) > $maxLock) do={
+      :log warning "MBL: stale update lock released (interrupted run)"
+      :set mblRunning false
+    }
+  } else={
+    # a lock without a start time (set by hand): count from now
+    :set mblLockAt $up
+  }
+}
 :if ($mblRunning = true && !$owned) do={
   :log warning "MBL: update already running, skipped"
 } else={
   :set mblRunning true
+  :set mblLockAt $up
   :set mblLastOk false
   :set mblLastOk6 false
   # IPv4 first, then IPv6 when it is on. Each family runs in its own :do, so
   # an IPv6 failure can never change the IPv4 result (mblLastOk) or objects.
-  :foreach fam in={"ipv4";"ipv6"} do={
+  # Each "-saved" job follows its family's normal one and only runs when that
+  # one failed: it loads the saved copy, exactly as at boot.
+  :foreach job in={"ipv4";"ipv4-saved";"ipv6";"ipv6-saved"} do={
+    :local fam [:pick $job 0 4]
+    :local saved ([:len $job] > 4)
+    # true: read the saved copy instead of downloading
+    :local boot ($bootRun || $saved)
     :local v6 ($fam = "ipv6")
     # "" for IPv4 (its messages are unchanged), "ipv6 " for IPv6
     :local fl ""
@@ -406,6 +447,12 @@
     # $v6: a menu path cannot come from a variable without :parse, which
     # would turn every command into an unchecked string.
     :local run (!$v6 || ($ipv6 = "yes"))
+    :if ($saved) do={
+      # not after a boot run (it just tried that file) nor in the installer
+      :local done $mblLastOk
+      :if ($v6) do={ :set done $mblLastOk6 }
+      :if ($bootRun || $owned || $done = true) do={ :set run false }
+    }
     # Without its "MBL: in" rule (e.g. a reinstall is renaming the rules) the
     # family is skipped and its lists are left as they are.
     :if ($run) do={
@@ -417,7 +464,30 @@
       }
       :if ($nIn = 0) do={
         :set run false
-        :log warning "MBL: $fam rules missing, update skipped"
+        # the normal job has already logged it
+        :if (!$saved) do={ :log warning "MBL: $fam rules missing, update skipped" }
+      }
+    }
+    # Time left before the active list expires, read from its first entry (they
+    # are all added within minutes). 0s when the list is empty or unreadable.
+    :if ($run && $saved) do={
+      :local left 0s
+      :do {
+        :if ($v6) do={
+          :local act [/ipv6 firewall raw get ([/ipv6 firewall raw find where comment="MBL: in"]->0) src-address-list]
+          :local ids [/ipv6 firewall address-list find where list=$act]
+          :if ([:len $ids] > 0) do={ :set left [/ipv6 firewall address-list get ($ids->0) timeout] }
+        } else={
+          :local act [/ip firewall raw get ([/ip firewall raw find where comment="MBL: in"]->0) src-address-list]
+          :local ids [/ip firewall address-list find where list=$act]
+          :if ([:len $ids] > 0) do={ :set left [/ip firewall address-list get ($ids->0) timeout] }
+        }
+      } on-error={}
+      :if ([:typeof $left] != "time") do={ :set left 0s }
+      :if ($left >= $minLeft) do={
+        :set run false
+      } else={
+        :log warning ("MBL: active " . $fl . "list expired or about to ($left left), loading the saved copy")
       }
     }
     :if ($run) do={
@@ -466,7 +536,9 @@
             :set fname $tmpFile
           }
           :if ([:len [/file find where name=$fname]] = 0) do={
-            :log warning ("MBL: " . $fl . "boot: no $lastFile yet, nothing to load")
+            :local what "boot"
+            :if ($saved) do={ :set what "saved copy" }
+            :log warning ("MBL: " . $fl . $what . ": no $lastFile yet, nothing to load")
             :error "MBL: abort"
           }
         } else={
@@ -738,14 +810,14 @@
           }
           :if ($room) do={
             /file remove [find where name=$tmpFile]
-            :local saved false
+            :local stored false
             :if ($dir = "") do={
-              :set saved [$mblMove $newFile $tmpFile]
+              :set stored [$mblMove $newFile $tmpFile]
             } else={
-              :set saved [$mblCopy $newFile $tmpFile]
+              :set stored [$mblCopy $newFile $tmpFile]
               /file remove [find where name=$newFile]
             }
-            :if ($saved) do={
+            :if ($stored) do={
               /file remove [find where name=$lastFile]
               :if (![$mblMove $tmpFile $lastFile]) do={
                 :log warning ("MBL: " . $fl . "could not rename $tmpFile to $lastFile, boot will use $tmpFile")
@@ -757,7 +829,10 @@
           }
         }
 
-        :if ($v6) do={ :set mblLastOk6 true } else={ :set mblLastOk true }
+        # loading the saved copy does not make a failed update a good one
+        :if (!$saved) do={
+          :if ($v6) do={ :set mblLastOk6 true } else={ :set mblLastOk true }
+        }
         :log info ("MBL: loaded $n " . $fl . "entries into $target (list generated $gen)")
 
         # The notices below are IPv4 only: the IPv6 list comes from the same build.
@@ -789,7 +864,7 @@
   # with the router) nor on the installer's first load (new rules). Only
   # numbers read from the rules are logged; errors are ignored so the report
   # can never fail an update.
-  :if (!$boot && !$owned) do={
+  :if (!$bootRun && !$owned) do={
     :do {
       :local now ([/system clock get date] . " " . [/system clock get time])
       :local since [:tostr $mblStatsSince]
@@ -832,11 +907,14 @@
       }
     } on-error={}
   }
-  :if (!$boot && $mode = "log") do={
+  :if (!$bootRun && $mode = "log") do={
     :log warning "MBL: log-only mode, nothing is blocked (reinstall with :global mblMode \"block\" to block)"
   }
   # the installer's first load leaves the lock to the installer
-  :if (!$owned) do={ :set mblRunning false }
+  :if (!$owned) do={
+    :set mblRunning false
+    :set mblLockAt ""
+  }
 }
 }
 
@@ -935,6 +1013,7 @@
 } do={
   # an error in steps 2-7: release the lock, then abort with that error
   :set mblRunning false
+  :set mblLockAt ""
   :error $mblErr
 }
 
@@ -955,6 +1034,7 @@
 :do { /system script run mbl-update } on-error={}
 :set mblInstallRun false
 :set mblRunning false
+:set mblLockAt ""
 /file remove [find where name="install.rsc" or name="flash/install.rsc"]
 :if ($mblLastOk = true) do={
   # IPv6 is best effort: IPv4 is installed even when the first IPv6 load failed.
