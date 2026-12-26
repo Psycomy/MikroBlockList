@@ -33,8 +33,8 @@ FILES = {"blocklist.txt", "stats.json",
 
 NO_CDN = CdnResult([], {})
 
-# Production IPv4 limits (full 5000..150000, lite 1000..20000) scaled down 10x, so the
-# fixtures only need hundreds of entries instead of thousands. The checks themselves are
+# Small IPv4 limits, so the fixtures only need hundreds of entries instead of thousands
+# (the production values are checked in test_checks.py). The checks themselves are
 # unchanged; IPv6 limits are small already and stay as in production.
 TEST_LIMITS = {"full": (500, 15000), "lite": (100, 2000)}
 

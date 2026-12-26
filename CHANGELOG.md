@@ -7,6 +7,10 @@ published list carries it as `script=<version>` in its header.
 
 ## [Unreleased]
 
+### Changed
+- The build refuses an IPv4 list under 8,000 entries (`full`, was 5,000) or 1,500 (`lite`, was
+  1,000). Lists just over the old minimums were published but rejected by every router as too small.
+
 ## [3.5.2] - 2026-12-26
 
 ### Changed

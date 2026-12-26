@@ -52,8 +52,8 @@ Two families (IPv4, optional IPv6) times two variants (`full`, `lite`).
    reserved, CGNAT and other non-global ranges (and anything broader than a /8), subtracts the networks in the
    repository [`allowlist.txt`](allowlist.txt) (GitHub's download range and the big public DNS
    resolvers) plus the [automatic CDN allowlist](#automatic-cdn-allowlist), and merges overlapping networks.
-2. Safety checks refuse to publish a broken list: between 5,000 and 150,000 entries (`full`; the
-   `lite` variant: 1,000 to 20,000), no drop of
+2. Safety checks refuse to publish a broken list: between 8,000 and 150,000 entries (`full`; the
+   `lite` variant: 1,500 to 20,000), no drop of
    more than 50% and no growth of more than 2x from the previous list, and the required source
    (Spamhaus DROP) must succeed. For an expected jump (e.g. a new source), a maintainer can run
    the workflow by hand (*Actions → build → Run workflow* on `main`) with **allow_growth**
@@ -589,7 +589,7 @@ poca RAM o si solo quieres bloquear C2 y los rangos de ataque más graves. Para 
 - Cualquier valor distinto de `full` o `lite` detiene el instalador antes de cambiar nada.
 - El mensaje final indica la variante: `MBL: installed (script 3.5.2, variant lite, ipv6 no, mode block)`.
 - Una lista descargada con otra `variant=` en la cabecera se rechaza (`bad header`).
-- Límites de publicación: `full` 5.000 a 150.000 entradas, `lite` 1.000 a 20.000; si falla cualquiera
+- Límites de publicación: `full` 8.000 a 150.000 entradas, `lite` 1.500 a 20.000; si falla cualquiera
   de las dos, no se publica nada. Tamaño mínimo del fichero en el router: 100.000 bytes (`full`) y
   20.000 (`lite`).
 - Una caída no mayor que las entradas anteriores de las fuentes opcionales que fallan en esa
