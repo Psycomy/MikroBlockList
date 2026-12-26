@@ -15,6 +15,10 @@ published list carries it as `script=<version>` in its header.
   New `python -m mbl build --previous-cdn URL`; `stats.json` reports `source: "published"`, and
   `build-health` says which copy was used.
 
+### Fixed
+- The download of the previous `stats.json` is retried (up to 3 attempts). Before, a single passing
+  error such as a 503 silently skipped the drop and growth checks of that run.
+
 ### Removed
 - The `cdn-snapshot` workflow and its weekly issue and refresh branch: the committed snapshot only
   needs an occasional manual refresh (`python3 -m mbl cdn-snapshot` and a PR).

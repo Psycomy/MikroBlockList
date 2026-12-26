@@ -4,6 +4,7 @@ import io
 import json
 import tempfile
 import unittest
+import urllib.error
 from datetime import date, datetime, timezone
 from ipaddress import IPv4Network, IPv6Network
 from pathlib import Path
@@ -370,6 +371,26 @@ required = true
     def test_previous_stats_without_sources(self):
         with self._stats({"total": 7000}):
             self.assertEqual(_previous_stats("http://x"), ({"full": 7000}, {}))
+
+    def test_previous_stats_retries_a_passing_503(self):
+        # First attempt fails like GitHub's raw CDN did on 2026-12-26, the second works.
+        error = urllib.error.HTTPError("http://x", 503, "Backend.max_conn reached", {}, None)
+        answer = io.BytesIO(json.dumps({"total": 7000}).encode())
+        err = io.StringIO()
+        with mock.patch("urllib.request.urlopen", side_effect=[error, answer]) as urlopen, \
+                mock.patch("mbl.fetch.time.sleep"), contextlib.redirect_stderr(err):
+            self.assertEqual(_previous_stats("http://x"), ({"full": 7000}, {}))
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(err.getvalue(), "")
+
+    def test_previous_stats_lasting_503_warns_and_goes_on(self):
+        error = urllib.error.HTTPError("http://x", 503, "Backend.max_conn reached", {}, None)
+        err = io.StringIO()
+        with mock.patch("urllib.request.urlopen", side_effect=error) as urlopen, \
+                mock.patch("mbl.fetch.time.sleep"), contextlib.redirect_stderr(err):
+            self.assertEqual(_previous_stats("http://x"), ({}, {}))
+        self.assertEqual(urlopen.call_count, 3)
+        self.assertIn("skipping drop and growth checks", err.getvalue())
 
     def _build_err(self, fetcher, **kwargs):
         kwargs.setdefault("version_path", self.version)

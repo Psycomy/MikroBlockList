@@ -4,21 +4,22 @@ import os
 import re
 import sys
 import tomllib
-import urllib.request
 from bisect import bisect_right
 from datetime import datetime, timezone
 from pathlib import Path
 
 from mbl.cdn import DEFAULT_SNAPSHOT, CdnResult, fetch_cdn, write_snapshot
 from mbl.checks import LIMITS, LIMITS6, MAX_DROP, safety_errors
-from mbl.fetch import USER_AGENT, SourceResult, fetch_all
+from mbl.fetch import SourceResult, _download, fetch_all
 from mbl.geo import CountryDb
 from mbl.lookup import lookup_data, write_lookup
 from mbl.normalize import normalize, normalize6
 from mbl.render import ipv6_files, write_outputs
 from mbl.sources import VARIANTS, load_allowlist, load_sources
 
-PREVIOUS_TIMEOUT = 15
+PREVIOUS_TIMEOUT = 15  # seconds per attempt
+PREVIOUS_RETRIES = 2  # extra attempts after the first one
+PREVIOUS_BACKOFF = 5  # seconds between attempts
 MAX_ALLOWLIST_REMOVAL = 0.10
 IPV6_PREFIX = "ipv6:"
 CDN_SNAPSHOT_FILE = "cdn-snapshot.txt"  # the next build's first CDN fallback
@@ -39,15 +40,14 @@ def _previous_stats(url: str | None) -> tuple[dict[str, int], dict[str, int]]:
     """
     if not url:
         return {}, {}
-    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(request, timeout=PREVIOUS_TIMEOUT) as resp:
-            data = json.load(resp)
+        # Retried like the sources: a passing 503 must not disable the checks.
+        data = json.loads(_download(url, PREVIOUS_TIMEOUT, PREVIOUS_RETRIES, PREVIOUS_BACKOFF))
         if not isinstance(data, dict):
             raise ValueError("stats.json is not an object")
     except Exception as exc:  # network error, 404, malformed JSON...
         print(f"warning: previous stats unavailable ({type(exc).__name__}: {exc}); "
-              "skipping drop check", file=sys.stderr)
+              "skipping drop and growth checks", file=sys.stderr)
         return {}, {}
     totals: dict[str, int] = {}
     variants = data.get("variants")
