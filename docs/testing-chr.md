@@ -231,6 +231,8 @@ Los casos comparten un router y corren en orden.
 | `test_02_update_alternates` | `mbl-update` alterna entre `mbl-a` y `mbl-b` |
 | `test_03_truncated_keeps_active` | Una lista truncada se rechaza y la activa se conserva |
 | `test_04_dead_url_keeps_active` | Con la URL caída se conserva la lista activa |
+| `test_04b_expired_list_reloaded_from_saved_copy` | Lista activa vacía (como tras 7 días de fallos) y URL caída: `mbl-update` carga `mbl-last.txt` y vuelve a haber `LIST_SIZE` entradas |
+| `test_04c_list_reloaded_before_it_expires` | Con el umbral subido a 8 días, una lista con 6 días y pico restantes se renueva desde la copia guardada |
 | `test_05_reboot_reloads` | Tras reiniciar, el modo boot recarga la lista |
 | `test_06_flash_path` | Equipos con `flash/`: copia de seguridad `flash/mbl-last.txt` |
 | `test_07_reinstall_no_duplicates` | Reinstalar no duplica reglas ni schedulers |
@@ -238,6 +240,7 @@ Los casos comparten un router y corren en orden.
 | `test_07e_rules_changed_during_update` | `mbl-update` en segundo plano; mientras carga (el propio router espera a la primera entrada), la regla `MBL: in` pasa a `MBL-OLD: MBL: in` (lo que hace una reinstalación): registra `MBL: ipv4 rules changed during update, aborted`, vacía la lista destino y conserva la activa (reglas y entradas) |
 | `test_07f_reinstall_during_update` | `:execute` de `mbl-update` e instalador justo después, con un hilo que toma muestras: el instalador se niega (`an update is running`, nada cambia) o termina (la rama que ocurrió se imprime); en ambos casos la lista de `MBL: in` / `MBL-OLD: MBL: in` nunca baja de `MIN_ENTRIES`, al final hay 6 reglas, ningún `MBL-OLD:`, alguna lista con entradas y el lock libre |
 | `test_07g_installer_refuses_while_locked` | Con `mblRunning true` el instalador se detiene con su mensaje antes de cambiar nada (ninguna petición, mismas reglas, lista y `mbl-update`) |
+| `test_07ga_stale_lock_released` | Un cerrojo de 1 hora se respeta; uno de 7 horas se libera (`stale update lock released`), tanto en `mbl-update` como en el instalador |
 | `test_07h_lock_released_after_install_error` | Un instalador que falla en el paso 5 (marcador inexistente) muestra el error, libera el lock y deja las 6 reglas `MBL-OLD:` protegiendo con la lista vieja; una reinstalación la encuentra por `MBL-OLD: MBL: in` y lo limpia todo |
 | `test_07i_update_during_reinstall_skipped` | Un `mbl-update` lanzado mientras el instalador tiene el lock (desde el paso 2 hasta su primera carga) registra `MBL: update already running, skipped`; solo hay una carga (la del instalador), 6 reglas en una lista con `LIST_SIZE` entradas y el lock libre al final |
 | `test_08_uninstall_clean` | `uninstall.rsc` deja el router limpio |
@@ -260,6 +263,7 @@ Los casos comparten un router y corren en orden.
 | `test_14l_install_ipv6` | Primero con `/routeros6-full.txt` en 404: IPv4 se instala y el mensaje final dice `ipv6 yes - first ipv6 load failed, see log`. Luego `mblIpv6 true`: descarga `/routeros6-full.txt`, 6 reglas `MBL:` en `/ipv6 firewall raw`, `LIST6_SIZE` (300) entradas en `mbl6-a`/`mbl6-b`, `MBL: loaded N ipv6 entries into <lista>` y mensaje final `ipv6 yes`; IPv4 intacto; reinstalar con `mblIpv6 ""` conserva IPv6 |
 | `test_14m_ipv6_line_validation` | Fichero IPv6 con líneas inválidas (IPv4, `::/0`, prefijo `/129`, basura): no se convierten en entradas y se cargan solo las válidas (`IPV6_VALIDATION_SIZE`, 600) |
 | `test_14n_ipv6_failure_never_touches_ipv4` | Lista IPv6 caída (404) o truncada: IPv4 carga y conmuta con normalidad (6 reglas, `LIST_SIZE` entradas), la lista IPv6 activa no cambia, queda un log `MBL: ipv6 ...` con el motivo de cada caso (`download failed` / `rejected`) y el lock se libera |
+| `test_14na_ipv6_expired_list_reloaded` | Lista IPv6 activa vacía y descarga en 404: se recarga desde `mbl6-last.txt` sin afectar a IPv4 |
 | `test_14nb_ipv6_log_mode` | `mblMode "log"` con IPv6: las tres reglas de descarte de `/ip` y `/ipv6 firewall raw` pasan a `passthrough` / `log` (`MBL-OUT`, `MBL-ROUTER`), mensaje `ipv6 yes, mode log)` y el informe dice `would have dropped ...; ipv6 in N, ...`; `mblMode "block"` vuelve a `drop` en las dos familias |
 | `test_14o_disable_ipv6_cleans_up` | Parte de reglas (también una `MBL-OLD:`), entradas y ficheros IPv6 existentes; `mblIpv6 false` al reinstalar: borra reglas, listas y ficheros IPv6 de MBL, IPv4 intacto, mensaje `ipv6 no`, `mbl-update` con `:local ipv6 "no"` y las actualizaciones siguientes no piden la lista IPv6 |
 | `test_14p_install_log_mode` | `mblMode "log"`: mensaje `mode log)`, sin informe de contadores en la primera carga, reglas en modo log, `:local mode "log"`; un ping del router a una entrada de la lista (por una pasarela que no responde a ARP, así no sale de la VM) aparece como `MBL-ROUTER` y en `router-out`; la actualización registra el aviso `log-only mode` (warning) y `would have dropped`; una ejecución de arranque no registra ni aviso ni contadores |
